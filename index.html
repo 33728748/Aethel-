@@ -1,0 +1,188 @@
+using UnityEngine;
+using UnityEngine.UI;
+using System.Collections.Generic;
+
+// =========================================================
+// PROYECTO AETHERIA: SISTEMA UNIFICADO (PC & ANDROID)
+// Copiar todo este bloque en un archivo llamado "AetheriaCore.cs"
+// =========================================================
+
+[RequireComponent(typeof(CharacterController))]
+public class AetheriaCore : MonoBehaviour
+{
+    [Header(" --- CONFIGURACIÓN DEL SISTEMA --- ")]
+    public Language selectedLanguage = Language.Spanish;
+    public PlatformOverride forcePlatform = PlatformOverride.Auto;
+    
+    [Header(" --- CONFIGURACIÓN DE JUGADOR --- ")]
+    public float walkSpeed = 6.0f;
+    public float runSpeed = 10.0f;
+    public float lookSensitivity = 2.0f;
+    public float jumpPower = 8.0f;
+    public float gravity = 20.0f;
+
+    [Header(" --- REFERENCIAS VISUALES --- ")]
+    public Camera playerCamera;
+    public Text uiTextDisplay; // Arrastra aquí un objeto de Texto UI para ver el idioma
+
+    // --- VARIABLES INTERNAS ---
+    private CharacterController characterController;
+    private Vector3 moveDirection = Vector3.zero;
+    private float rotationX = 0;
+    private bool isMobile;
+    
+    // Diccionario de Textos (Inglés / Español)
+    private Dictionary<string, string> langES = new Dictionary<string, string>();
+    private Dictionary<string, string> langEN = new Dictionary<string, string>();
+
+    // Estados
+    public enum Language { English, Spanish }
+    public enum PlatformOverride { Auto, PC, Android }
+
+    void Awake()
+    {
+        characterController = GetComponent<CharacterController>();
+        InitializeLocalization();
+        DetectPlatform();
+        
+        // Configuración inicial de cursor
+        if (!isMobile)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+    }
+
+    void Update()
+    {
+        HandleMovement();
+        HandleRotation();
+        UpdateUI(); // Actualiza textos según idioma
+    }
+
+    // ---------------------------------------------------------
+    // 1. SISTEMA DE INPUT Y MOVIMIENTO (FLUIDEZ PREMIUM)
+    // ---------------------------------------------------------
+    void HandleMovement()
+    {
+        Vector3 forward = transform.TransformDirection(Vector3.forward);
+        Vector3 right = transform.TransformDirection(Vector3.right);
+
+        // Detectar Input (Automático Teclado o Touch Virtual)
+        float curSpeedX = 0;
+        float curSpeedY = 0;
+
+        if (!isMobile) // Controles de PC
+        {
+            bool isRunning = Input.GetKey(KeyCode.LeftShift);
+            float speed = isRunning ? runSpeed : walkSpeed;
+            curSpeedX = speed * Input.GetAxis("Vertical");
+            curSpeedY = speed * Input.GetAxis("Horizontal");
+        }
+        else // Controles Android (Simulados para el ejemplo)
+        {
+            // Aquí irían los joysticks en pantalla. 
+            // Para probar en Unity simulamos que siempre camina lento si tocas la pantalla
+            if (Input.touchCount > 0) {
+                curSpeedX = walkSpeed; 
+            }
+        }
+
+        float movementDirectionY = moveDirection.y;
+        moveDirection = (forward * curSpeedX) + (right * curSpeedY);
+
+        // Salto
+        if (Input.GetButton("Jump") && characterController.isGrounded)
+        {
+            moveDirection.y = jumpPower;
+        }
+        else
+        {
+            moveDirection.y = movementDirectionY;
+        }
+
+        // Gravedad suave
+        if (!characterController.isGrounded)
+        {
+            moveDirection.y -= gravity * Time.deltaTime;
+        }
+
+        // Mover el controlador
+        characterController.Move(moveDirection * Time.deltaTime);
+    }
+
+    void HandleRotation()
+    {
+        if (isMobile) 
+        {
+            // Lógica táctil simple para rotar cámara
+            if (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Moved)
+            {
+                Vector2 touchDelta = Input.GetTouch(0).deltaPosition;
+                rotationX += -touchDelta.y * lookSensitivity * 0.1f;
+                transform.rotation *= Quaternion.Euler(0, touchDelta.x * lookSensitivity * 0.1f, 0);
+            }
+        }
+        else 
+        {
+            // Ratón PC
+            rotationX += -Input.GetAxis("Mouse Y") * lookSensitivity;
+            transform.rotation *= Quaternion.Euler(0, Input.GetAxis("Mouse X") * lookSensitivity, 0);
+        }
+
+        // Clampear la vista (que no de la vuelta completa la cabeza)
+        rotationX = Mathf.Clamp(rotationX, -80, 80);
+        
+        if(playerCamera != null)
+            playerCamera.transform.localRotation = Quaternion.Euler(rotationX, 0, 0);
+    }
+
+    // ---------------------------------------------------------
+    // 2. SISTEMA DE DETECCIÓN DE PLATAFORMA
+    // ---------------------------------------------------------
+    void DetectPlatform()
+    {
+        if (forcePlatform == PlatformOverride.Auto)
+        {
+            isMobile = Application.isMobilePlatform;
+        }
+        else
+        {
+            isMobile = (forcePlatform == PlatformOverride.Android);
+        }
+
+        Debug.Log("Sistema Operativo Detectado: " + (isMobile ? "Android (Móvil)" : "PC (Escritorio)"));
+    }
+
+    // ---------------------------------------------------------
+    // 3. SISTEMA DE IDIOMAS (LOCALIZATION)
+    // ---------------------------------------------------------
+    void InitializeLocalization()
+    {
+        // Base de datos de textos Español
+        langES.Add("WELCOME", "Bienvenido a Aetheria");
+        langES.Add("ACTION", "Explora el mundo abierto");
+        
+        // Base de datos de textos Inglés
+        langEN.Add("WELCOME", "Welcome to Aetheria");
+        langEN.Add("ACTION", "Explore the open world");
+    }
+
+    public string GetText(string key)
+    {
+        if (selectedLanguage == Language.Spanish)
+            return langES.ContainsKey(key) ? langES[key] : key;
+        else
+            return langEN.ContainsKey(key) ? langEN[key] : key;
+    }
+
+    void UpdateUI()
+    {
+        if (uiTextDisplay != null)
+        {
+            uiTextDisplay.text = GetText("WELCOME") + "\n" + GetText("ACTION");
+        }
+    }
+}
+           
+   
